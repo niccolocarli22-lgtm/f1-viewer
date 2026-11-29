@@ -1,0 +1,31 @@
+{
+  "id": "./",
+  "name": "F1 Viewer 3D",
+  "short_name": "F1 Viewer",
+  "description": "Gare di Formula 1 in 3D: replay di ogni sessione e diretta con le auto sulla pista.",
+  "lang": "it",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05070b",
+  "theme_color": "#05070b",
+  "categories": ["sports", "entertainment"],
+  "icons": [
+    { "src": "icona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icona-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icona-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icona.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Diretta",
+      "short_name": "Diretta",
+      "description": "Apre la diretta se c'è una sessione in corso, altrimenti l'ultima gara",
+      "url": "./?live=1",
+      "icons": [{ "src": "icona-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

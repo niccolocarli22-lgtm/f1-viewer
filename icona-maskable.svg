@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icona di F1 Viewer 3D: un tracciato stilizzato con la scia rossa di un'auto in piena curva. Disegno originale. Versione maskable: sfondo a tutta tela, disegno dentro la zona sicura (cerchio dell'80%). -->
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#151b28"/>
+      <stop offset="1" stop-color="#05070b"/>
+    </linearGradient>
+    <linearGradient id="scia" gradientUnits="userSpaceOnUse" x1="118" y1="300" x2="356" y2="122">
+      <stop offset="0" stop-color="#e10600" stop-opacity="0"/>
+      <stop offset="0.45" stop-color="#e10600" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff2a1a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#fondo)"/>
+  <g transform="translate(256 256) scale(0.78) translate(-263 -261)">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- asfalto -->
+    <path d="M168 392 C112 392 92 330 132 298 L236 222 C268 198 284 160 320 134 C364 104 420 132 412 186
+             C406 226 372 238 372 276 C372 312 404 326 398 360 C392 396 352 404 320 400 Z"
+          stroke="#3b4659" stroke-width="54"/>
+    <!-- bordo interno chiaro -->
+    <path d="M168 392 C112 392 92 330 132 298 L236 222 C268 198 284 160 320 134 C364 104 420 132 412 186
+             C406 226 372 238 372 276 C372 312 404 326 398 360 C392 396 352 404 320 400 Z"
+          stroke="#7d889c" stroke-width="7"/>
+    <!-- scia rossa: segue il tracciato fino all'auto -->
+    <path d="M132 298 L236 222 C268 198 284 160 320 134" stroke="url(#scia)" stroke-width="34"/>
+  </g>
+  <!-- l'auto: punto bianco con alone -->
+  <circle cx="320" cy="134" r="38" fill="#e10600" opacity="0.35"/>
+  <circle cx="320" cy="134" r="24" fill="#f4f6fb"/>
+  </g>
+</svg>
