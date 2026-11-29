@@ -60,6 +60,28 @@
 		return nomi.filter((n) => n.startsWith("f1v-guscio-") && n !== "f1v-guscio-" + attuale);
 	}
 	/**
+	* Copie da buttare quando si salva `nuova`: gli stessi file (stesso percorso) salvati con un'altra versione
+	* nell'indirizzo (`?v=…`) o senza. Vale solo se `nuova` ha la versione: così a ogni pubblicazione dei modelli le copie
+	* vecchie spariscono appena arriva quella nuova, senza aspettare i 60 giorni.
+	*/
+	function versioniVecchie(nuova, salvate) {
+		let n;
+		try {
+			n = new URL(nuova);
+		} catch {
+			return [];
+		}
+		if (!n.searchParams.has("v")) return [];
+		return salvate.filter((s) => {
+			try {
+				const u = new URL(s);
+				return u.origin === n.origin && u.pathname === n.pathname && u.search !== n.search;
+			} catch {
+				return false;
+			}
+		});
+	}
+	/**
 	* Voci da togliere da una cache «al primo uso»: prima quelle scadute (più vecchie di `eta` ms), poi le meno recenti
 	* finché il totale non sta sotto `limiteByte`. Le voci arrivano nell'ordine in cui sono state salvate.
 	*/
@@ -86,8 +108,8 @@
 	*/
 	const sw = self;
 	/** Versione della build e file del guscio: li scrive vite.config.ts. */
-	const VERSIONE = "c82c0b08fa27";
-	const GUSCIO = "apple-touch-icon.png|assets/CalendarGlobe-BHxF7xnf.js|assets/GLTFLoader-CGNMweBL.js|assets/HelpPanel-DISuRfP-.js|assets/LapChartPanel-C-VE23mA.js|assets/PaddockPanel-C-X33is5.js|assets/SeasonPanel-Cc97aMJn.js|assets/api-DnBf6xEK.js|assets/drei-_Drr_nL4.js|assets/index-DZKkbYHE.js|assets/index-puEGlX4V.css|assets/postprocessing-loXTfHfs.js|assets/react-B1Y1jTNQ.js|assets/rolldown-runtime-hePW80VL.js|assets/three-DCrACQgN.js|assets/three-core-DtjtRha-.js|assets/titillium-web-latin-400-normal--_2x2_rV.woff|assets/titillium-web-latin-400-normal-BmGsO8Gb.woff2|assets/titillium-web-latin-600-normal-DAj26wWp.woff|assets/titillium-web-latin-600-normal-DBtSc4_g.woff2|assets/titillium-web-latin-700-normal-D73cfq1_.woff|assets/titillium-web-latin-700-normal-YDdGQjzo.woff2|assets/titillium-web-latin-ext-400-normal-Bot9mzhf.woff2|assets/titillium-web-latin-ext-400-normal-dam1wzvV.woff|assets/titillium-web-latin-ext-600-normal-CrXBuK16.woff|assets/titillium-web-latin-ext-600-normal-u1udDzIn.woff2|assets/titillium-web-latin-ext-700-normal-CX1-8Oys.woff|assets/titillium-web-latin-ext-700-normal-DeLo1m_T.woff2|favicon-32.png|icona-192.png|icona-512.png|icona-maskable-192.png|icona-maskable-512.png|icona-maskable.svg|icona-piena.svg|icona.svg|index.html|manifest.webmanifest".split("|").filter(Boolean);
+	const VERSIONE = "c65051bace22";
+	const GUSCIO = "apple-touch-icon.png|assets/CalendarGlobe-CTHB-8e4.js|assets/GLTFLoader-ChbKKM8V.js|assets/HelpPanel-56EsA7c9.js|assets/LapChartPanel-BXu27qFd.js|assets/PaddockPanel-Du_gpGDU.js|assets/SeasonPanel-DLU-3Et2.js|assets/api-DnBf6xEK.js|assets/drei-_Drr_nL4.js|assets/index-DH3RhDTC.js|assets/index-puEGlX4V.css|assets/postprocessing-loXTfHfs.js|assets/react-B1Y1jTNQ.js|assets/rolldown-runtime-hePW80VL.js|assets/three-DCrACQgN.js|assets/three-core-DtjtRha-.js|assets/titillium-web-latin-400-normal--_2x2_rV.woff|assets/titillium-web-latin-400-normal-BmGsO8Gb.woff2|assets/titillium-web-latin-600-normal-DAj26wWp.woff|assets/titillium-web-latin-600-normal-DBtSc4_g.woff2|assets/titillium-web-latin-700-normal-D73cfq1_.woff|assets/titillium-web-latin-700-normal-YDdGQjzo.woff2|assets/titillium-web-latin-ext-400-normal-Bot9mzhf.woff2|assets/titillium-web-latin-ext-400-normal-dam1wzvV.woff|assets/titillium-web-latin-ext-600-normal-CrXBuK16.woff|assets/titillium-web-latin-ext-600-normal-u1udDzIn.woff2|assets/titillium-web-latin-ext-700-normal-CX1-8Oys.woff|assets/titillium-web-latin-ext-700-normal-DeLo1m_T.woff2|favicon-32.png|icona-192.png|icona-512.png|icona-maskable-192.png|icona-maskable-512.png|icona-maskable.svg|icona-piena.svg|icona.svg|index.html|manifest.webmanifest".split("|").filter(Boolean);
 	const SCOPE = new URL(sw.registration.scope);
 	const CACHE_GUSCIO = cacheDi("guscio", VERSIONE);
 	const PAGINA = new URL("index.html", SCOPE).href;
@@ -202,11 +224,14 @@
 			const h = new Headers(res.headers);
 			h.set(QUANDO, String(Date.now()));
 			h.set(BYTE, String(corpo.size));
-			await (await caches.open(nome)).put(req, new Response(corpo, {
+			const cache = await caches.open(nome);
+			await cache.put(req, new Response(corpo, {
 				status: res.status,
 				statusText: res.statusText,
 				headers: h
 			}));
+			const chiavi = (await cache.keys()).map((r) => r.url);
+			await Promise.all(versioniVecchie(req.url, chiavi).map((u) => cache.delete(u)));
 			if (LIMITI[nome]) await pota(nome);
 		} catch {}
 	}
