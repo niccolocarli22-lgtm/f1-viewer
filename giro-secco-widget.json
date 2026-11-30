@@ -1,0 +1,10 @@
+{
+  "nota": "Impostazioni dei widget di Giro Secco, lette dal telefono a ogni aggiornamento. senzaParametro: che cosa mostra un widget SENZA parametro, per dimensione (small, medium, large, extraLarge). Valori: conto, pilota, pilota SIGLA, gara, classifica. pilota: sigla usata da 'pilota' quando non ne viene scritta una.",
+  "senzaParametro": {
+    "small": "conto",
+    "medium": "gara",
+    "large": "classifica",
+    "extraLarge": "classifica"
+  },
+  "pilota": "ANT"
+}

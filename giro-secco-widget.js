@@ -75,6 +75,18 @@ const GS_LOGICA = (() => {
     return { tipo: "conto" };
   }
 
+  // Che cosa mostra un widget. Il parametro scritto sul telefono vince; se e' VUOTO decide il sito (file
+  // giro-secco-widget.json, che si cambia ripubblicando) in base alla DIMENSIONE del widget. «pilota» senza sigla
+  // usa il pilota scritto nel file del sito.
+  const DI_SERIE = { small: "conto", medium: "gara", large: "classifica", extraLarge: "classifica" };
+  function scegli(p, famiglia, imp) {
+    const vuoto = !String(p || "").trim();
+    const perDimensione = (imp && imp.senzaParametro) || {};
+    const r = leggiParametro(vuoto ? (perDimensione[famiglia] || DI_SERIE[famiglia] || "conto") : p);
+    if (r.tipo === "pilota" && !r.sigla) r.sigla = String((imp && imp.pilota) || "").toUpperCase();
+    return r;
+  }
+
   // Weekend di gara: da 3 giorni prima a 2 giorni dopo la data della gara.
   function weekendDiGara(calendario, ora) {
     return (calendario || []).some((g) => {
@@ -93,7 +105,7 @@ const GS_LOGICA = (() => {
     const d = new Date(String(iso).slice(0, 10) + "T12:00:00");
     return isNaN(d) ? "" : String(d.getDate()).padStart(2, "0") + " " + MESI[d.getMonth()];
   }
-  return { prossimaSessione, mancante, ultimaGara, primiTre, rigaPilota, primiN, leggiParametro,
+  return { prossimaSessione, mancante, ultimaGara, primiTre, rigaPilota, primiN, leggiParametro, scegli,
            weekendDiGara, minutiAggiornamento, oraGiorno, dataBreve, coloreSquadra };
 })();
 
@@ -121,7 +133,10 @@ async function GS_DISEGNO() {
     return null;
   }
 
-  const param = L.leggiParametro(args.widgetParameter);
+  // impostazioni decise dal sito: che cosa mostra ogni dimensione quando il parametro e' vuoto, e quale pilota
+  let impostazioni = null;
+  try { const i = await json("/giro-secco-widget.json"); if (i) impostazioni = i.dati; } catch (e) { /* valgono quelle di serie */ }
+  const param = L.scegli(args.widgetParameter, config.widgetFamily, impostazioni);
   const ora = Date.now();
   const w = new ListWidget();
   w.url = SITO_APERTURA;
