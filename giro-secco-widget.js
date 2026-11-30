@@ -163,7 +163,9 @@ const GS_LOGICA = (() => {
       return !isNaN(t) && ora >= t - 3 * 864e5 && ora <= t + 2 * 864e5;
     });
   }
-  const minutiAggiornamento = (cal, ora) => (weekendDiGara(cal, ora) ? 15 : 60);
+  // Fra quanto chiedere a iOS il prossimo aggiornamento. E' solo il minimo: il momento vero lo decide iOS. Prima erano
+  // 15 minuti nel weekend di gara e 60 negli altri giorni, e una scelta cambiata dal sito arrivava tardi. Ora sempre 1.
+  const minutiAggiornamento = () => 1;
 
   function oraGiorno(ms) {
     const d = new Date(ms);
@@ -465,7 +467,7 @@ async function GS_DISEGNO(famigliaForzata) {
   }
 
   if (vecchio) { const x = w.addText("dati salvati, senza rete"); x.font = new Font("Menlo", 8); x.textColor = new Color(C.sec); }
-  const min = calendario ? L.minutiAggiornamento(calendario, ora) : 15;
+  const min = L.minutiAggiornamento(calendario, ora);
   w.refreshAfterDate = new Date(ora + min * 60000);
   return w;
 }
