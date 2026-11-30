@@ -1,0 +1,1 @@
+function e(e){if(typeof e!=`string`)return null;let t=e.trim();return/^https?:\/\/\S+$/i.test(t)?t:null}export{e as t};
