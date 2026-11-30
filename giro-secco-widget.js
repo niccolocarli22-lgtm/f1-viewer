@@ -1,5 +1,6 @@
 // Giro Secco - widget per Scriptable (iPhone). Pubblicato insieme al sito: per cambiarlo basta ripubblicare.
-// Parametro del widget: "conto" | "pilota SAI" | "gara" | "classifica".
+// Parametro del widget (facoltativo): "conto" | "pilota SAI" | "gara" | "classifica" | "doppio" (solo taglia media).
+// Senza parametro: scelta salvata nel telefono (dal sito, via gsimposta), poi file del sito, poi di serie.
 // La logica pura (senza API di Scriptable) sta nel blocco GS_LOGICA e si prova con node.
 
 // ===== LOGICA PURA =====
@@ -66,25 +67,72 @@ const GS_LOGICA = (() => {
 
   const primiN = (camp, n) => ((camp && camp.drivers) || []).slice().sort((a, b) => a.pos - b.pos).slice(0, n);
 
-  // Tipo di widget dal parametro.
+  // Tipo di widget dal parametro. «doppio» e «pilota» possono portare una sigla.
   function leggiParametro(p) {
     const t = String(p || "").trim().split(/\s+/);
     const k = (t[0] || "conto").toLowerCase();
-    if (k === "pilota") return { tipo: "pilota", sigla: (t[1] || "").toUpperCase() };
+    if (k === "pilota" || k === "doppio") return { tipo: k, sigla: (t[1] || "").toUpperCase() };
     if (["conto", "gara", "classifica"].includes(k)) return { tipo: k };
     return { tipo: "conto" };
   }
 
-  // Che cosa mostra un widget. Il parametro scritto sul telefono vince; se e' VUOTO decide il sito (file
-  // giro-secco-widget.json, che si cambia ripubblicando) in base alla DIMENSIONE del widget. «pilota» senza sigla
-  // usa il pilota scritto nel file del sito.
-  const DI_SERIE = { small: "conto", medium: "gara", large: "classifica", extraLarge: "classifica" };
-  function scegli(p, famiglia, imp) {
+  // Che cosa mostra un widget. Precedenza: 1) parametro scritto nel widget; 2) scelta salvata nel telefono (tel)
+  // per quella taglia; 3) file del sito (imp.senzaParametro); 4) di serie. «doppio» vale solo per la media (altrove
+  // ricade su «conto»). Sigla del pilota: parametro, poi telefono, poi sito.
+  const DI_SERIE = { small: "conto", medium: "doppio", large: "classifica", extraLarge: "classifica" };
+  function scegli(p, famiglia, imp, tel) {
     const vuoto = !String(p || "").trim();
-    const perDimensione = (imp && imp.senzaParametro) || {};
-    const r = leggiParametro(vuoto ? (perDimensione[famiglia] || DI_SERIE[famiglia] || "conto") : p);
-    if (r.tipo === "pilota" && !r.sigla) r.sigla = String((imp && imp.pilota) || "").toUpperCase();
+    const sito = (imp && imp.senzaParametro) || {};
+    const t = tel || {};
+    const delTel = t[famiglia] || (famiglia === "extraLarge" ? t.large : "");
+    let r = leggiParametro(vuoto ? (delTel || sito[famiglia] || DI_SERIE[famiglia] || "conto") : p);
+    if (r.tipo === "doppio" && famiglia !== "medium") r = { tipo: "conto" };
+    if ((r.tipo === "pilota" || r.tipo === "doppio") && !r.sigla) {
+      r.sigla = String(t.pilota || (imp && imp.pilota) || "").toUpperCase();
+    }
     return r;
+  }
+
+  // Contenuti ammessi (per validare quello che arriva dal sito); «doppio» solo per la taglia media.
+  const CONTENUTI = ["conto", "pilota", "gara", "classifica"];
+  const ammesso = (v, taglia) => CONTENUTI.includes(v) || (v === "doppio" && taglia === "medium");
+
+  // Unisce le chiavi ricevute dal sito (small, medium, large, pilota) a quelle gia' salvate nel telefono.
+  // Valori sconosciuti ignorati; sigla in maiuscolo (tre lettere). Le chiavi assenti restano com'erano.
+  function uniscimpostazioni(esistenti, q) {
+    const out = {};
+    const e = esistenti && typeof esistenti === "object" ? esistenti : {};
+    ["small", "medium", "large"].forEach((k) => { if (ammesso(e[k], k)) out[k] = e[k]; });
+    if (/^[A-Z]{3}$/.test(String(e.pilota || ""))) out.pilota = e.pilota;
+    const r = q && typeof q === "object" ? q : {};
+    ["small", "medium", "large"].forEach((k) => {
+      const v = String(r[k] == null ? "" : r[k]).trim().toLowerCase();
+      if (ammesso(v, k)) out[k] = v;
+    });
+    const sg = String(r.pilota == null ? "" : r.pilota).trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(sg)) out.pilota = sg;
+    return out;
+  }
+
+  // Sessioni del weekend della prossima sessione (non ancora finite), in ordine, al massimo n.
+  function sessioniWeekend(calendario, ora, n) {
+    const p = prossimaSessione(calendario, ora);
+    if (!p) return [];
+    return (p.gara.sessions || [])
+      .map((s) => ({ key: s.key, inizio: Date.parse(s.date) }))
+      .filter((s) => !isNaN(s.inizio) && s.inizio + durata(s.key) > ora)
+      .sort((a, b) => a.inizio - b.inizio).slice(0, n || 4);
+  }
+
+  // Vicini in classifica: davanti (scarto positivo: quanto ci precede) e dietro (scarto negativo).
+  function vicini(camp, sigla) {
+    const ord = ((camp && camp.drivers) || []).slice().sort((a, b) => a.pos - b.pos);
+    const s = String(sigla || "").trim().toUpperCase();
+    const i = ord.findIndex((x) => x.code === s);
+    if (i < 0) return { davanti: null, dietro: null };
+    const me = ord[i], dav = ord[i - 1], die = ord[i + 1];
+    const v = (x) => (x ? { code: x.code, pos: x.pos, scarto: x.points - me.points } : null);
+    return { davanti: v(dav), dietro: v(die) };
   }
 
   // Weekend di gara: da 3 giorni prima a 2 giorni dopo la data della gara.
@@ -106,11 +154,28 @@ const GS_LOGICA = (() => {
     return isNaN(d) ? "" : String(d.getDate()).padStart(2, "0") + " " + MESI[d.getMonth()];
   }
   return { prossimaSessione, mancante, ultimaGara, primiTre, rigaPilota, primiN, leggiParametro, scegli,
-           weekendDiGara, minutiAggiornamento, oraGiorno, dataBreve, coloreSquadra };
+           weekendDiGara, minutiAggiornamento, oraGiorno, dataBreve, coloreSquadra,
+           uniscimpostazioni, sessioniWeekend, vicini };
 })();
 
 // ===== DISEGNO (solo dentro Scriptable) =====
-async function GS_DISEGNO() {
+const GS_FILE_IMPOSTAZIONI = "giro-secco-impostazioni.json";
+// Scelte salvate nel telefono (cartella dei documenti di Scriptable): { small, medium, large, pilota }.
+function GS_LEGGI_TEL() {
+  try {
+    const fm = FileManager.local();
+    const f = fm.joinPath(fm.documentsDirectory(), GS_FILE_IMPOSTAZIONI);
+    if (fm.fileExists(f)) { const o = JSON.parse(fm.readString(f)); if (o && typeof o === "object") return o; }
+  } catch (e) { /* file illeggibile: come se non ci fosse */ }
+  return {};
+}
+function GS_SALVA_TEL(o) {
+  const fm = FileManager.local();
+  fm.writeString(fm.joinPath(fm.documentsDirectory(), GS_FILE_IMPOSTAZIONI), JSON.stringify(o));
+}
+
+// famigliaForzata: usata dall'anteprima dopo il salvataggio dal sito ("medium").
+async function GS_DISEGNO(famigliaForzata) {
   const SITI = ["https://niccolocarli22-lgtm.github.io/f1-viewer", "https://f1-diretta.tail12e02d.ts.net"];
   const SITO_APERTURA = SITI[0] + "/";
   const L = GS_LOGICA;
@@ -136,11 +201,14 @@ async function GS_DISEGNO() {
   // impostazioni decise dal sito: che cosa mostra ogni dimensione quando il parametro e' vuoto, e quale pilota
   let impostazioni = null;
   try { const i = await json("/giro-secco-widget.json"); if (i) impostazioni = i.dati; } catch (e) { /* valgono quelle di serie */ }
-  const param = L.scegli(args.widgetParameter, config.widgetFamily, impostazioni);
+  // taglia: quella del widget; lanciato dall'app (senza widget) si disegna la media, come l'anteprima
+  const fam = famigliaForzata || config.widgetFamily || "medium";
+  const medio = fam === "medium";
+  const param = L.scegli(famigliaForzata ? "" : args.widgetParameter, fam, impostazioni, GS_LEGGI_TEL());
   const ora = Date.now();
   const w = new ListWidget();
   w.url = SITO_APERTURA;
-  w.setPadding(14, 14, 14, 14);
+  if (medio) w.setPadding(12, 14, 12, 14); else w.setPadding(14, 14, 14, 14);
   const scuro = Device.isUsingDarkAppearance();
   const C = scuro
     ? { fondo: "#0b0b0b", testo: "#f2efe9", sec: "#8f8b84" }
@@ -156,7 +224,7 @@ async function GS_DISEGNO() {
   try {
     const s = await json("/data/schedule-" + anno + ".json");
     if (s) { calendario = s.dati; vecchio = vecchio || s.vecchio; }
-    if (param.tipo !== "conto") {
+    if (param.tipo !== "conto") { // anche «doppio» (serve il pilota)
       const c = await json("/data/championship-" + anno + ".json");
       if (c) { camp = c.dati; vecchio = vecchio || c.vecchio; }
     }
@@ -169,7 +237,119 @@ async function GS_DISEGNO() {
     w.addSpacer();
   }
 
-  if (param.tipo === "conto") {
+  // ---- TAGLIA MEDIA (rettangolo circa 2:1): conto, pilota, classifica, doppio; «gara» usa il disegno sotto ----
+  const UNITA = { G: "GIORNI", H: "ORE", M: "MINUTI" };
+  const BIANCO = "#ffffff";
+  const colonna = (st, larg) => { const c = st.addStack(); c.layoutVertically(); if (larg) c.size = new Size(larg, 0); return c; };
+  const messaggio = (st, t, col) => { const x = mono(st, t, 10, col); x.lineLimit = 2; return x; };
+
+  // Conto alla rovescia grande: sessione, luogo (facoltativo), numero, unita'; con ora e giorno se richiesto.
+  function contoGrande(st, p, conLuogo, conOra) {
+    const m = L.mancante(p.inizio, ora);
+    mono(st, p.sessione.key + (p.inCorso ? "" : " TRA"), 12, ACCENTO);
+    if (conLuogo) mono(st, p.gara.location, 9);
+    st.addSpacer();
+    if (m) { titolo(st, m.valore, 60); mono(st, UNITA[m.unita], 10); }
+    else titolo(st, "IN CORSO", 30, ACCENTO);
+    st.addSpacer();
+    if (conOra) mono(st, L.oraGiorno(p.inizio), 11, C.testo);
+  }
+
+  // Pilota in riquadro: cognome, numero grande, posizione e punti (testo bianco, su fondo gia' impostato).
+  function pilotaRiquadro(st, r) {
+    mono(st, r.code, 10, BIANCO);
+    titolo(st, r.cognome, 20, BIANCO);
+    const n = titolo(st, r.numero, 40, BIANCO); n.minimumScaleFactor = 0.4;
+    st.addSpacer();
+    const riga = st.addStack(); riga.centerAlignContent();
+    titolo(riga, "P" + r.pos, 22, BIANCO);
+    riga.addSpacer();
+    mono(riga, r.punti + " PT", 11, BIANCO);
+  }
+
+  function disegnaMedio() {
+    if (!calendario && !camp) { manca("Dati non disponibili"); return; }
+    const riga = w.addStack();
+    if (param.tipo === "doppio") {
+      const sx = colonna(riga, 125);
+      const p = calendario && L.prossimaSessione(calendario, ora);
+      if (p) contoGrande(sx, p, false, true); else messaggio(sx, calendario ? "Stagione finita" : "Dati non disponibili");
+      riga.addSpacer(10);
+      const linea = riga.addStack(); linea.size = new Size(1, 96); linea.backgroundColor = new Color(C.sec);
+      riga.addSpacer(10);
+      const dx = colonna(riga);
+      const r = camp && L.rigaPilota(camp, param.sigla);
+      if (r) {
+        dx.backgroundColor = new Color(r.colore || ACCENTO); dx.cornerRadius = 10; dx.setPadding(8, 10, 8, 10);
+        pilotaRiquadro(dx, r);
+      } else messaggio(dx, camp ? "Pilota " + (param.sigla || "?") + " non trovato" : "Pilota: dati non disponibili");
+    } else if (param.tipo === "conto") {
+      const sx = colonna(riga, 130);
+      const p = calendario && L.prossimaSessione(calendario, ora);
+      if (!p) { messaggio(sx, calendario ? "Stagione finita" : "Dati non disponibili"); return; }
+      contoGrande(sx, p, true, false);
+      riga.addSpacer(12);
+      const dx = colonna(riga);
+      mono(dx, "SESSIONI DEL WEEKEND", 8, ACCENTO);
+      dx.addSpacer(6);
+      L.sessioniWeekend(calendario, ora, 4).forEach((s, i) => {
+        const rr = dx.addStack(); rr.centerAlignContent();
+        const k = rr.addStack(); k.size = new Size(34, 0);
+        mono(k, s.key, 13, i === 0 ? ACCENTO : C.testo);
+        rr.addSpacer();
+        mono(rr, L.oraGiorno(s.inizio), 11, i === 0 ? C.testo : C.sec);
+        dx.addSpacer(8);
+      });
+    } else if (param.tipo === "pilota") {
+      const r = camp && L.rigaPilota(camp, param.sigla);
+      if (!r) { messaggio(w, camp ? "Pilota " + (param.sigla || "?") + " non trovato" : "Dati non disponibili"); return; }
+      w.backgroundColor = new Color(r.colore || ACCENTO);
+      const sx = colonna(riga, 130);
+      mono(sx, r.code, 11, BIANCO);
+      titolo(sx, r.cognome, 30, BIANCO);
+      sx.addSpacer();
+      const n = titolo(sx, r.numero, 64, BIANCO); n.minimumScaleFactor = 0.4;
+      riga.addSpacer(12);
+      const dx = colonna(riga);
+      const pp = dx.addStack(); pp.centerAlignContent();
+      titolo(pp, "P" + r.pos, 40, BIANCO); pp.addSpacer();
+      mono(dx, r.punti + " PT · " + (r.vittorie || 0) + " VITT", 11, BIANCO);
+      dx.addSpacer();
+      const v = L.vicini(camp, r.code);
+      [["DAVANTI", v.davanti], ["DIETRO", v.dietro]].forEach(([et, x]) => {
+        if (!x) return;
+        const rr = dx.addStack(); rr.centerAlignContent();
+        mono(rr, et, 8, BIANCO); rr.addSpacer(6);
+        titolo(rr, x.code, 16, BIANCO); rr.addSpacer();
+        mono(rr, (x.scarto > 0 ? "+" : "") + x.scarto, 11, BIANCO);
+        dx.addSpacer(4);
+      });
+    }
+  }
+
+  if (medio && param.tipo === "classifica") {
+    const top = camp ? L.primiN(camp, 6) : [];
+    if (!top.length) manca("Dati non disponibili");
+    else {
+      mono(w, "MONDIALE PILOTI · DOPO R" + camp.afterRound, 9, ACCENTO);
+      w.addSpacer(8);
+      const cols = w.addStack();
+      [top.slice(0, 3), top.slice(3, 6)].forEach((gruppo, ci) => {
+        if (ci) cols.addSpacer(18);
+        const c = colonna(cols);
+        gruppo.forEach((d) => {
+          const rr = c.addStack(); rr.centerAlignContent();
+          mono(rr, d.pos, 11, C.sec); rr.addSpacer(6);
+          const b = rr.addStack(); b.size = new Size(3, 18); b.backgroundColor = new Color(L.coloreSquadra(d.teamId) || ACCENTO); rr.addSpacer(6);
+          titolo(rr, d.code, 22); rr.addSpacer();
+          mono(rr, d.points, 12, C.testo);
+          c.addSpacer(8);
+        });
+      });
+    }
+  } else if (medio && param.tipo !== "gara") {
+    disegnaMedio();
+  } else if (param.tipo === "conto") {
     const p = calendario && L.prossimaSessione(calendario, ora);
     if (!p) manca(calendario ? "Stagione finita" : "Dati non disponibili");
     else {
@@ -247,6 +427,16 @@ if (typeof ListWidget === "undefined") {
   if (typeof module !== "undefined") module.exports = GS_LOGICA;
 } else {
   (async () => {
+    const q = (args && args.queryParameters) || {};
+    if (q.gsimposta) {
+      // Chiamata dal sito (scriptable:///run/Giro%20Secco?gsimposta=1&medium=...): salvo la scelta nel telefono,
+      // poi mostro subito l'anteprima del widget medio con le scelte nuove. Nessun widget impostato.
+      try { GS_SALVA_TEL(GS_LOGICA.uniscimpostazioni(GS_LEGGI_TEL(), q)); } catch (e) { /* anteprima comunque */ }
+      const a = await GS_DISEGNO("medium");
+      await a.presentMedium();
+      Script.complete();
+      return;
+    }
     const w = await GS_DISEGNO();
     if (config.runsInWidget) Script.setWidget(w);
     else await w.presentMedium();
