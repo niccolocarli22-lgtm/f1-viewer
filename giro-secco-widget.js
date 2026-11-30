@@ -1,6 +1,7 @@
 // Giro Secco - widget per Scriptable (iPhone). Pubblicato insieme al sito: per cambiarlo basta ripubblicare.
 // Parametro del widget (facoltativo): "conto" | "pilota SAI" | "gara" | "classifica" | "doppio" (solo taglia media).
-// Senza parametro: scelta salvata nel telefono (dal sito, via gsimposta), poi file del sito, poi di serie.
+// Senza parametro: la piu' recente fra la scelta salvata sul server (dal sito, letta a ogni aggiornamento) e quella
+// salvata nel telefono (vecchio ripiego via gsimposta); poi file del sito, poi di serie.
 // La logica pura (senza API di Scriptable) sta nel blocco GS_LOGICA e si prova con node.
 
 // ===== LOGICA PURA =====
@@ -114,6 +115,26 @@ const GS_LOGICA = (() => {
     return out;
   }
 
+  // Risposta del server (GET /api/widget/impostazioni): stessa lista bianca di uniscimpostazioni, piu' t (ms).
+  function pulisciServer(o) {
+    const out = uniscimpostazioni({}, o);
+    const t = o && typeof o === "object" ? o.t : 0;
+    if (typeof t === "number" && isFinite(t) && t > 0) out.t = t;
+    return out;
+  }
+
+  // Scelta piu' recente fra server e telefono (campo t; senza t vale 0; a parita' vince il server).
+  // Un server senza nessuna voce (mai salvato niente) non e' una scelta: resta quella del telefono.
+  function piuRecente(server, tel) {
+    const s = server && typeof server === "object" ? server : null;
+    const p = tel && typeof tel === "object" ? tel : null;
+    const vuoto = (o) => !o || !["small", "medium", "large", "pilota"].some((k) => o[k]);
+    if (vuoto(s)) return p || {};
+    if (!p) return s;
+    const t = (o) => (typeof o.t === "number" && isFinite(o.t) ? o.t : 0);
+    return t(p) > t(s) ? p : s;
+  }
+
   // Sessioni del weekend della prossima sessione (non ancora finite), in ordine, al massimo n.
   function sessioniWeekend(calendario, ora, n) {
     const p = prossimaSessione(calendario, ora);
@@ -155,7 +176,7 @@ const GS_LOGICA = (() => {
   }
   return { prossimaSessione, mancante, ultimaGara, primiTre, rigaPilota, primiN, leggiParametro, scegli,
            weekendDiGara, minutiAggiornamento, oraGiorno, dataBreve, coloreSquadra,
-           uniscimpostazioni, sessioniWeekend, vicini };
+           uniscimpostazioni, sessioniWeekend, vicini, pulisciServer, piuRecente };
 })();
 
 // ===== DISEGNO (solo dentro Scriptable) =====
@@ -174,7 +195,31 @@ function GS_SALVA_TEL(o) {
   fm.writeString(fm.joinPath(fm.documentsDirectory(), GS_FILE_IMPOSTAZIONI), JSON.stringify(o));
 }
 
-// famigliaForzata: usata dall'anteprima dopo il salvataggio dal sito ("medium").
+// Scelta salvata sul server dal sito (senza chiave: sono solo quattro voci pubbliche). Un tentativo solo,
+// 5 s al massimo; la risposta buona si ricorda nel telefono e si usa quando il server non risponde.
+const GS_SERVER_WIDGET = ["https://f1-diretta.tail12e02d.ts.net"];
+const GS_FILE_SERVER = "giro-secco-server.json";
+async function GS_SCELTA_SERVER() {
+  const fm = FileManager.local();
+  const f = fm.joinPath(fm.documentsDirectory(), GS_FILE_SERVER);
+  for (const s of GS_SERVER_WIDGET) {
+    try {
+      const r = new Request(s + "/api/widget/impostazioni");
+      r.timeoutInterval = 5;
+      const d = await r.loadJSON();
+      const ok = r.response && r.response.statusCode === 200;
+      if (ok && d && typeof d === "object" && !Array.isArray(d)) {
+        const p = GS_LOGICA.pulisciServer(d);
+        try { fm.writeString(f, JSON.stringify(p)); } catch (e) { /* vale comunque per questo giro */ }
+        return p;
+      }
+    } catch (e) { /* provo il server dopo */ }
+  }
+  try { if (fm.fileExists(f)) return GS_LOGICA.pulisciServer(JSON.parse(fm.readString(f))); } catch (e) { /* niente */ }
+  return null;
+}
+
+// famigliaForzata: taglia da disegnare quando non c'e' un widget (es. "medium").
 async function GS_DISEGNO(famigliaForzata) {
   const SITI = ["https://niccolocarli22-lgtm.github.io/f1-viewer", "https://f1-diretta.tail12e02d.ts.net"];
   const SITO_APERTURA = SITI[0] + "/";
@@ -199,12 +244,16 @@ async function GS_DISEGNO(famigliaForzata) {
   }
 
   // impostazioni decise dal sito: che cosa mostra ogni dimensione quando il parametro e' vuoto, e quale pilota
+  // prima la scelta salvata sul server dal sito (o l'ultima ricordata), poi il file del sito
+  let server = null;
+  try { server = await GS_SCELTA_SERVER(); } catch (e) { /* resta quella del telefono */ }
   let impostazioni = null;
   try { const i = await json("/giro-secco-widget.json"); if (i) impostazioni = i.dati; } catch (e) { /* valgono quelle di serie */ }
   // taglia: quella del widget; lanciato dall'app (senza widget) si disegna la media, come l'anteprima
   const fam = famigliaForzata || config.widgetFamily || "medium";
   const medio = fam === "medium";
-  const param = L.scegli(famigliaForzata ? "" : args.widgetParameter, fam, impostazioni, GS_LEGGI_TEL());
+  const scelta = L.piuRecente(server, GS_LEGGI_TEL());
+  const param = L.scegli(famigliaForzata ? "" : args.widgetParameter, fam, impostazioni, scelta);
   const ora = Date.now();
   const w = new ListWidget();
   w.url = SITO_APERTURA;
@@ -429,11 +478,13 @@ if (typeof ListWidget === "undefined") {
   (async () => {
     const q = (args && args.queryParameters) || {};
     if (q.gsimposta) {
-      // Chiamata dal sito (scriptable:///run/Giro%20Secco?gsimposta=1&medium=...): salvo la scelta nel telefono,
-      // poi mostro subito l'anteprima del widget medio con le scelte nuove. Nessun widget impostato.
-      try { GS_SALVA_TEL(GS_LOGICA.uniscimpostazioni(GS_LEGGI_TEL(), q)); } catch (e) { /* anteprima comunque */ }
-      const a = await GS_DISEGNO("medium");
-      await a.presentMedium();
+      // Ripiego del sito quando il server non risponde (scriptable:///run/Giro%20Secco?gsimposta=1&medium=...):
+      // salvo la scelta nel telefono con l'ora (t, per confrontarla con quella del server) e basta: niente anteprima.
+      try {
+        const nuova = GS_LOGICA.uniscimpostazioni(GS_LEGGI_TEL(), q);
+        nuova.t = Date.now();
+        GS_SALVA_TEL(nuova);
+      } catch (e) { /* file non scrivibile: resta la scelta di prima */ }
       Script.complete();
       return;
     }
