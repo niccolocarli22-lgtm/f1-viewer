@@ -1,4 +1,4 @@
-import{r as e}from"./rolldown-runtime-hePW80VL.js";import{g as t,n}from"./api-CGQJVLIf.js";import{a as r,c as i}from"./react-B1Y1jTNQ.js";import{c as a,l as o,t as s}from"./i18n-iqH1TrDH.js";import{f as c,g as l,l as u,m as d,n as f,r as p,t as m}from"./index-BV1J3pgz.js";import{f as h,i as g,n as _,u as v}from"./voce-CaHzlePJ.js";var y=e(i(),1),b=`// Giro Secco - caricatore. Incollalo UNA volta in Scriptable: scarica sempre l'ultima versione dal sito.
+import{r as e}from"./rolldown-runtime-hePW80VL.js";import{g as t,n}from"./api-CGQJVLIf.js";import{a as r,c as i}from"./react-B1Y1jTNQ.js";import{c as a,l as o,t as s}from"./i18n-D9lvhFIh.js";import{f as c,g as l,l as u,m as d,n as f,r as p,t as m}from"./index-qMdqw27s.js";import{f as h,i as g,n as _,u as v}from"./voce-DvWUBZU6.js";var y=e(i(),1),b=`// Giro Secco - caricatore. Incollalo UNA volta in Scriptable: scarica sempre l'ultima versione dal sito.
 const SITI = ["https://niccolocarli22-lgtm.github.io/f1-viewer/giro-secco-widget.js",
               "https://f1-diretta.tail12e02d.ts.net/giro-secco-widget.js"];
 const fm = FileManager.local();
